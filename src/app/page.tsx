@@ -3,9 +3,9 @@ import { Card } from "@/components/ui";
 
 export default function Home() {
   const steps = [
-    ["1", "Student applies", "Or the department uploads one OD for everyone who worked on a process."],
-    ["2", "Faculty Advisor verifies", "Each FA sees only their own students' requests."],
-    ["3", "HOD approves", "AA and the Placement Coordinator can see the status at every step."],
+    ["1", "Student applies", "Or the department uploads its student list, and a request is made for each Reg. No."],
+    ["2", "Any approver decides", "An AA, the Placement Coordinator or the HOD approves or rejects, whoever is free."],
+    ["3", "FA stays informed", "Each Faculty Advisor sees which of their students are on OD, when and why."],
     ["4", "Student tracks", "Status, dates and any rejection reason, looked up by Reg. No."],
   ];
   return (

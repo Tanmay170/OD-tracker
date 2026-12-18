@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { actOnEntries } from "@/app/actions";
 import { requireStaff } from "@/lib/auth";
 import { getOdForStaff } from "@/lib/queries";
-import { canAct } from "@/lib/rules";
+import { ROLE_LABELS, canAct, isApprover } from "@/lib/rules";
 import { Card, Notice, StatusBadge, buttonClass, formatDate, formatRange, inputClass, secondaryButtonClass } from "@/components/ui";
 import { StaffHeader } from "../../StaffHeader";
 
@@ -22,13 +22,8 @@ export default async function OdDetail({
   const { od, entries } = data;
   const msg = (await searchParams).msg;
 
-  // Which rows this user can act on, and which buttons to show.
-  const actionable = entries.filter(
-    (e) => canAct(user.role, "VERIFY", e.status, e.fa_id === user.id) || canAct(user.role, "APPROVE", e.status, e.fa_id === user.id),
-  );
-  const rejectable = entries.filter((e) => canAct(user.role, "REJECT", e.status, e.fa_id === user.id));
-  const selectable = new Set([...actionable, ...rejectable].map((e) => e.id));
-  const forwardAction = user.role === "FA" ? { value: "VERIFY", label: "Verify selected" } : { value: "APPROVE", label: "Approve selected" };
+  // Students this user can still approve or reject (pending ones, for an approver).
+  const selectable = new Set(entries.filter((e) => canAct(user.role, "APPROVE", e.status)).map((e) => e.id));
 
   return (
     <div className="space-y-6">
@@ -67,6 +62,7 @@ export default async function OdDetail({
                 <th className="px-4 py-3">Section</th>
                 <th className="px-4 py-3">FA</th>
                 <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Decided by</th>
                 <th className="px-4 py-3">Remarks</th>
               </tr>
             </thead>
@@ -83,6 +79,16 @@ export default async function OdDetail({
                   <td className="px-4 py-3">{e.section} · Y{e.year}</td>
                   <td className="px-4 py-3">{e.fa_name}</td>
                   <td className="px-4 py-3"><StatusBadge status={e.status} /></td>
+                  <td className="px-4 py-3 text-xs text-slate-600">
+                    {e.decided_by && (
+                      <>
+                        {e.decided_name ?? e.decided_by}
+                        {e.decided_role && ` (${ROLE_LABELS[e.decided_role]})`}
+                        <br />
+                        {formatDate(e.decided_at)}
+                      </>
+                    )}
+                  </td>
                   <td className="px-4 py-3 text-xs text-slate-600">{e.remarks}</td>
                 </tr>
               ))}
@@ -97,9 +103,7 @@ export default async function OdDetail({
               <input name="remarks" className={inputClass} />
             </label>
             <div className="flex gap-3">
-              {actionable.length > 0 && (
-                <button name="action" value={forwardAction.value} className={buttonClass}>{forwardAction.label}</button>
-              )}
+              <button name="action" value="APPROVE" className={buttonClass}>Approve selected</button>
               <button name="action" value="REJECT" className="inline-flex items-center rounded-lg border border-rose-300 bg-white px-4 py-2 text-sm font-medium text-rose-700 hover:bg-rose-50">
                 Reject selected
               </button>
@@ -107,7 +111,9 @@ export default async function OdDetail({
           </Card>
         ) : (
           <p className="text-sm text-slate-500">
-            {user.role === "AA" || user.role === "PC" ? "You can view this OD. Approval is done by the FA and HOD." : "Nothing here is waiting for you."}
+            {isApprover(user.role)
+              ? "Every student on this OD has been decided."
+              : "You can view your students’ ODs here. Approval is done by an AA, the Placement Coordinator or the HOD."}
           </p>
         )}
       </form>

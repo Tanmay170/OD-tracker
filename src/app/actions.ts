@@ -10,12 +10,15 @@ import {
   findClashes,
   getStaffByEmail,
   getStudent,
+  getStudents,
   listStaff,
   upsertStudent,
 } from "@/lib/queries";
 import {
   CATEGORIES,
+  canUploadDeptOd,
   isValidRegNo,
+  listTypeOf,
   normalizeRegNo,
   parseRegNoList,
   validateDateRange,
@@ -25,6 +28,7 @@ import {
   type DateRange,
   type Session,
 } from "@/lib/rules";
+import { MAX_LIST_BYTES, readStudentList } from "@/lib/studentList";
 import { saveProof } from "@/lib/uploads";
 
 export type FormState = { error?: string; success?: string; regNo?: string } | undefined;
@@ -87,7 +91,7 @@ export async function submitStudentOd(_prev: FormState, f: FormData): Promise<Fo
   await createOd({ ...event, proofFile, source: "STUDENT", submittedBy: regNo, regNos: [regNo] });
 
   revalidatePath("/staff");
-  return { success: "Your OD request has been sent to your Faculty Advisor.", regNo };
+  return { success: "Your OD request has been sent for approval. Your Faculty Advisor can see it too.", regNo };
 }
 
 /** Lets the student form fill in known details after the Reg. No. is typed. */
@@ -116,31 +120,82 @@ export async function logout() {
 
 export async function uploadDeptOd(_prev: FormState, f: FormData): Promise<FormState> {
   const user = await requireStaff();
-  if (user.role === "AA") return { error: "Academic Advisors can view ODs but not upload them." };
+  if (!canUploadDeptOd(user.role)) return { error: "Only an AA, the Placement Coordinator or the HOD can upload department ODs." };
 
   const event = readEvent(f);
   if ("error" in event) return { error: event.error };
 
   const { valid, invalid } = parseRegNoList(text(f, "reg_nos"));
   if (invalid.length) return { error: `These are not valid Reg. Nos.: ${invalid.join(", ")}` };
-  if (valid.length === 0) return { error: "Add at least one Reg. No." };
-  const known = await Promise.all(valid.map((r) => getStudent(r)));
-  const unknown = valid.filter((_, i) => !known[i]);
+  if (valid.length === 0) return { error: "Add at least one Reg. No., or upload a student list." };
+  const roster = await getStudents(valid);
+  const unknown = valid.filter((r) => !roster.has(r));
   if (unknown.length) return { error: `These students are not in the department roster: ${unknown.join(", ")}` };
 
+  // A student who already has an OD on these dates (often one they applied for themselves)
+  // is left out and listed, rather than failing the whole list.
+  const skipped: string[] = [];
+  const regNos: string[] = [];
   for (const regNo of valid) {
     const clashes = await findClashes(regNo, event.range);
-    if (clashes.length) return { error: clashMessage(regNo, clashes) };
+    if (clashes.length) skipped.push(`${regNo} (already has ${clashes.map((c) => c.event_name).join(", ")})`);
+    else regNos.push(regNo);
   }
+  if (regNos.length === 0) return { error: `Every student already has an OD on these dates: ${skipped.join("; ")}.` };
 
+  // Proof: the proof file if one was given, otherwise the uploaded student list itself.
   const proof = f.get("proof") as File | null;
   const proofError = validateProof(proof, false);
   if (proofError) return { error: proofError };
-  const proofFile = proof && proof.size > 0 ? await saveProof(proof) : null;
+  const list = f.get("student_list") as File | null;
+  const listType = list && list.size > 0 ? listTypeOf(list.name) : null;
+  const proofFile =
+    proof && proof.size > 0 ? await saveProof(proof) : list && listType && list.size <= MAX_LIST_BYTES ? await saveProof(list, listType) : null;
 
-  await createOd({ ...event, proofFile, source: "DEPT", submittedBy: user.email, regNos: valid });
+  await createOd({ ...event, proofFile, source: "DEPT", submittedBy: user.email, regNos });
   revalidatePath("/staff");
-  return { success: `OD uploaded for ${valid.length} student${valid.length > 1 ? "s" : ""}. Each student can now track it with their Reg. No.` };
+  const made = `OD requests created for ${regNos.length} student${regNos.length > 1 ? "s" : ""} and sent for approval. Each student can track theirs with their Reg. No.`;
+  return { success: skipped.length ? `${made} Left out: ${skipped.join("; ")}.` : made };
+}
+
+export interface ListPreview {
+  error?: string;
+  rows?: { regNo: string; name: string; section: string; year: number; clash: string | null }[];
+  notInRoster?: string[];
+}
+
+/**
+ * Reads an uploaded student list and shows what would happen before anything is saved:
+ * each Reg. No. found, the student it matches in the roster, and any date clash.
+ */
+export async function previewStudentList(f: FormData): Promise<ListPreview> {
+  const user = await requireStaff();
+  if (!canUploadDeptOd(user.role)) return { error: "Only an AA, the Placement Coordinator or the HOD can upload department ODs." };
+  const file = f.get("student_list") as File | null;
+  if (!file || file.size === 0) return { error: "Choose a file first." };
+
+  const result = await readStudentList(file);
+  if ("error" in result) return { error: result.error };
+
+  const roster = await getStudents(result.regNos);
+  const range: DateRange = {
+    fromDate: text(f, "from_date"),
+    toDate: text(f, "to_date") || text(f, "from_date"),
+    session: (text(f, "session") || "FULL") as Session,
+  };
+  const checkDates = validateDateRange(range) === null;
+
+  const rows: NonNullable<ListPreview["rows"]> = [];
+  for (const regNo of result.regNos) {
+    const s = roster.get(regNo);
+    if (!s) continue;
+    const clashes = checkDates ? await findClashes(regNo, range) : [];
+    rows.push({
+      regNo, name: s.name, section: s.section, year: s.year,
+      clash: clashes.length ? `Already has: ${clashes.map((c) => c.event_name).join(", ")}` : null,
+    });
+  }
+  return { rows, notInRoster: result.regNos.filter((r) => !roster.has(r)) };
 }
 
 export async function actOnEntries(f: FormData) {
@@ -149,7 +204,7 @@ export async function actOnEntries(f: FormData) {
   const action = String(f.get("action")) as Action;
   const entryIds = f.getAll("entry").map(Number).filter(Number.isInteger);
   const remarks = text(f, "remarks");
-  if (!["VERIFY", "APPROVE", "REJECT"].includes(action)) return;
+  if (!["APPROVE", "REJECT"].includes(action)) return;
 
   let result = { changed: 0, skipped: 0 };
   if (action === "REJECT" && !remarks) {
@@ -159,7 +214,7 @@ export async function actOnEntries(f: FormData) {
 
   revalidatePath("/staff");
   const msg = entryIds.length
-    ? `${result.changed} updated${result.skipped ? `, ${result.skipped} skipped (not at your step)` : ""}.`
+    ? `${result.changed} updated${result.skipped ? `, ${result.skipped} skipped (already decided by someone else)` : ""}.`
     : "Select at least one student.";
   redirect(`/staff/od/${odId}?msg=${encodeURIComponent(msg)}`);
 }

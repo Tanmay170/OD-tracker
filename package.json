@@ -12,10 +12,13 @@
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",
+    "mammoth": "^1.13.1",
     "next": "15.5.31",
     "pg": "^8.23.1",
     "react": "19.1.0",
-    "react-dom": "19.1.0"
+    "react-dom": "19.1.0",
+    "read-excel-file": "^9.3.29",
+    "unpdf": "^3.1.0"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",

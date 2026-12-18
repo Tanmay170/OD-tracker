@@ -2,10 +2,10 @@
 // so everything in this file can be unit-tested directly (see tests/rules.test.ts).
 
 export type Role = "FA" | "AA" | "PC" | "HOD";
-export type EntryStatus = "PENDING" | "FA_VERIFIED" | "APPROVED" | "REJECTED";
+export type EntryStatus = "PENDING" | "APPROVED" | "REJECTED";
 export type Session = "FULL" | "FN" | "AN";
 export type Category = "Volunteer" | "Participation" | "Placement" | "Other";
-export type Action = "VERIFY" | "APPROVE" | "REJECT";
+export type Action = "APPROVE" | "REJECT";
 
 export const CATEGORIES: Category[] = ["Volunteer", "Participation", "Placement", "Other"];
 export const SESSIONS: { value: Session; label: string }[] = [
@@ -20,11 +20,22 @@ export const ROLE_LABELS: Record<Role, string> = {
   HOD: "Head of Department",
 };
 export const STATUS_LABELS: Record<EntryStatus, string> = {
-  PENDING: "Waiting for FA",
-  FA_VERIFIED: "Waiting for HOD",
+  PENDING: "Waiting for approval",
   APPROVED: "Approved",
   REJECTED: "Rejected",
 };
+
+/** Roles that can approve or reject. Any one of them may act, whoever is available. */
+export const APPROVER_ROLES: Role[] = ["AA", "PC", "HOD"];
+
+export function isApprover(role: Role): boolean {
+  return APPROVER_ROLES.includes(role);
+}
+
+/** Department ODs (typed or uploaded as a list) are created by approvers. FAs only view. */
+export function canUploadDeptOd(role: Role): boolean {
+  return isApprover(role);
+}
 
 // SRM register numbers look like RA2311004010123: "RA" followed by 13 digits.
 const REG_NO_PATTERN = /^RA\d{13}$/;
@@ -35,6 +46,16 @@ export function normalizeRegNo(input: string): string {
 
 export function isValidRegNo(input: string): boolean {
   return REG_NO_PATTERN.test(normalizeRegNo(input));
+}
+
+/**
+ * Finds every Reg. No. in the text of an uploaded document (Excel, CSV, PDF, Word),
+ * wherever it appears: in a column, a table or a sentence. Duplicates are removed,
+ * order is kept. A number glued to more digits (RA + 14 digits) is not taken.
+ */
+export function extractRegNos(text: string): string[] {
+  const found = text.toUpperCase().match(/(?<![A-Z0-9])RA[ \t]?\d{13}(?!\d)/g) ?? [];
+  return [...new Set(found.map((r) => r.replace(/[ \t]/, "")))];
 }
 
 /**
@@ -55,31 +76,17 @@ export function parseRegNoList(text: string): { valid: string[]; invalid: string
 }
 
 /**
- * Who may do what, at which step.
- * - FA verifies or rejects ODs of their own students while the entry is PENDING.
- * - HOD gives final approval once the FA has verified, and may reject at any open step.
- * - AA and PC can view but not change status.
+ * Who may do what.
+ * - AA, Placement Coordinator and HOD can each approve or reject a pending OD.
+ *   The first one to act decides it; it is then closed for the others.
+ * - FA can see their own students' ODs but not change them.
  */
-export function canAct(
-  role: Role,
-  action: Action,
-  status: EntryStatus,
-  isOwnStudent: boolean,
-): boolean {
-  if (role === "FA") {
-    return isOwnStudent && status === "PENDING" && (action === "VERIFY" || action === "REJECT");
-  }
-  if (role === "HOD") {
-    if (action === "APPROVE") return status === "FA_VERIFIED";
-    if (action === "REJECT") return status === "PENDING" || status === "FA_VERIFIED";
-  }
-  return false;
+export function canAct(role: Role, action: Action, status: EntryStatus): boolean {
+  return isApprover(role) && status === "PENDING" && (action === "APPROVE" || action === "REJECT");
 }
 
 export function nextStatus(action: Action): EntryStatus {
-  if (action === "VERIFY") return "FA_VERIFIED";
-  if (action === "APPROVE") return "APPROVED";
-  return "REJECTED";
+  return action === "APPROVE" ? "APPROVED" : "REJECTED";
 }
 
 export interface DateRange {
@@ -119,6 +126,21 @@ export const PROOF_TYPES: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
 };
+
+/** File types accepted as a department's student list. */
+export const LIST_TYPES: Record<string, string> = {
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+  "text/csv": "csv",
+  "application/pdf": "pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+  "text/plain": "txt",
+};
+
+/** Works out a list file's type from its name, since browsers report some types inconsistently. */
+export function listTypeOf(fileName: string): string | null {
+  const ext = fileName.toLowerCase().split(".").pop() ?? "";
+  return Object.values(LIST_TYPES).includes(ext) ? ext : null;
+}
 export const MAX_PROOF_BYTES = 2 * 1024 * 1024;
 
 export function validateProof(file: { type: string; size: number } | null, required: boolean): string | null {

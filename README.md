@@ -11,7 +11,7 @@ Department ODs are the hardest to track. A student volunteers for a department p
 department at an event, and then:
 
 - the request goes around on paper or WhatsApp, and nobody can see which step it's stuck at;
-- when 5 students worked on one process, someone has to chase 5 separate approvals, often from different FAs;
+- when 5 students worked on one process, someone has to chase 5 separate approvals, one by one;
 - students only find out an OD was never put on when their attendance drops below 75%.
 
 ## What it does
@@ -19,15 +19,23 @@ department at an event, and then:
 | Who | Can do |
 |---|---|
 | **Student** | Apply with Reg. No., name, branch, section, year, FA, AA, event details, dates and proof. Track every OD by Reg. No., including ones the department applied for on their behalf. |
-| **Faculty Advisor (FA)** | See only their own students' ODs. Verify or reject (with a reason the student can see). |
-| **HOD** | Sees all ODs. Gives final approval after the FA verifies. Can upload department ODs. |
-| **Placement Coordinator (PC)** | Uploads ODs for placement processes in bulk; sees placement ODs. View-only on approval. |
-| **Academic Advisor (AA)** | Sees their students' ODs. View-only. |
+| **Academic Advisor (AA)** | Approves or rejects any pending OD in the department (with a reason the student can see). Can upload department ODs. |
+| **Placement Coordinator (PC)** | Same as the AA: approves or rejects any pending OD, and uploads department ODs. |
+| **HOD** | Same access as the AA and PC. |
+| **Faculty Advisor (FA)** | View-only: a list of their own students' ODs, with dates, occasion and status. Cannot approve. |
 
-**How an OD moves:** `Waiting for FA` → `Waiting for HOD` → `Approved` (or `Rejected` at any open step, with remarks).
+**How an OD moves:** `Waiting for approval` → `Approved` or `Rejected` (with remarks). AA, PC and HOD share one
+queue, so whoever is free can decide. The first decision counts: if two people act on the same student at once, the
+second is skipped, never overwritten. Every decision records who made it and when, and the student sees that.
 
-**Department upload:** paste a list of Reg. Nos. (e.g. the 5 students who ran a process). Each student gets
-their own entry, which goes to **their own** FA, so one FA's delay never holds up the others.
+**Department upload:** upload the department's student list (Excel, CSV, PDF or Word). Every Reg. No. in the file
+is picked up, in any column, sheet or table, and shown in a preview: who is ready, who already has an OD on those
+dates, and who isn't in the roster. Each ready student gets their own request in the approval queue, tracked by their
+Reg. No. Reg. Nos. can also be typed or pasted. Try the files in `sample-data/lists/` (5 students, plus one Reg. No.
+that isn't in the roster).
+
+**Older data:** if a database from the earlier two-step version (FA verifies, then HOD approves) is opened, it is
+converted on start: FA-verified entries go back to waiting, and past decisions keep who made them.
 
 ### Checks built in
 
@@ -69,7 +77,7 @@ Sample students: `RA2311004010001` to `RA2311004010010` (Section A: 001–005, S
 Other commands:
 
 ```bash
-npm test          # unit + workflow tests (23 tests) on the built-in database
+npm test          # unit + workflow tests (35 tests) on the built-in database
 ```
 
 ```bash
@@ -119,7 +127,8 @@ src/lib/auth.ts        Staff sessions (signed cookie); passwords hashed with scr
 src/app/actions.ts     Server actions: student apply, staff login, department upload, approve/reject.
 src/app/apply, track   Student pages.
 src/app/staff/...      Staff dashboard, OD detail, department upload, CSV export, proof viewer.
-tests/                 rules.test.ts (pure rules), workflow.test.ts (full flow on a real database).
+tests/                 rules.test.ts (pure rules), workflow.test.ts (full flow on a real database),
+                       studentList.test.ts (reading the sample lists in every format).
 ```
 
 ## Known limitations and next steps

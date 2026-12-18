@@ -37,7 +37,7 @@ describe("department OD for several students", () => {
     expect((await q.getStudent("RA2311004010001"))?.name).toBe("Aditi Sharma");
   });
 
-  it("creates one entry per student, each starting at the FA step", async () => {
+  it("creates one pending entry per student", async () => {
     odId = await q.createOd({
       eventName: "Test process", category: "Placement", organiser: "Placement Cell", description: "",
       range: { fromDate: "2027-01-05", toDate: "2027-01-05", session: "FULL" },
@@ -49,38 +49,53 @@ describe("department OD for several students", () => {
     expect(hod.entries.every((e) => e.status === "PENDING")).toBe(true);
   });
 
-  it("shows each FA only their own students", async () => {
-    const regsFor = async (email: string) => (await q.getOdForStaff(staff(email), odId))!.entries.map((e) => e.reg_no);
-    expect(await regsFor("fa.a@ece.demo")).toEqual(["RA2311004010004", "RA2311004010005"]);
-    expect(await regsFor("fa.b@ece.demo")).toEqual(["RA2311004010009"]);
-  });
-
-  it("counts what is waiting on each person in the dashboard", async () => {
-    const row = (await q.listOdsForStaff(staff("fa.a@ece.demo"), true, "")).find((o) => o.id === odId)!;
-    expect(row).toMatchObject({ total: 2, pending: 2, waiting_on_me: 2 });
+  it("puts it in the queue of every AA, Placement Coordinator and HOD", async () => {
+    for (const email of ["aa@ece.demo", "pc@ece.demo", "hod@ece.demo"]) {
+      const row = (await q.listOdsForStaff(staff(email), true, "")).find((o) => o.id === odId)!;
+      expect(row).toMatchObject({ total: 3, pending: 3, waiting_on_me: 3 });
+    }
     expect((await q.listOdsForStaff(staff("hod@ece.demo"), false, "test PROCESS")).map((o) => o.id)).toEqual([odId]);
   });
 
-  it("skips entries that belong to another FA", async () => {
-    const result = await q.applyAction(staff("fa.a@ece.demo"), odId, await entryIds("hod@ece.demo", odId), "VERIFY", "");
-    expect(result).toEqual({ changed: 2, skipped: 1 });
+  it("shows each FA only their own students, with nothing for them to act on", async () => {
+    const regsFor = async (email: string) => (await q.getOdForStaff(staff(email), odId))!.entries.map((e) => e.reg_no);
+    expect(await regsFor("fa.a@ece.demo")).toEqual(["RA2311004010004", "RA2311004010005"]);
+    expect(await regsFor("fa.b@ece.demo")).toEqual(["RA2311004010009"]);
+    expect(await q.listOdsForStaff(staff("fa.a@ece.demo"), true, "")).toEqual([]);
   });
 
-  it("does not let the HOD approve before the FA has verified", async () => {
-    const result = await q.applyAction(staff("hod@ece.demo"), odId, await entryIds("hod@ece.demo", odId), "APPROVE", "");
-    expect(result).toEqual({ changed: 2, skipped: 1 });
-    expect((await statusFor("RA2311004010009", odId)).status).toBe("PENDING");
-    const approved = await statusFor("RA2311004010004", odId);
-    expect(approved.status).toBe("APPROVED");
-    expect(approved.hod_at).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+  it("lists an FA's students by date and occasion", async () => {
+    const rows = await q.listEntriesForFa(staff("fa.b@ece.demo"), "2027-01-01", "2027-01-31", "");
+    expect(rows.map((r) => [r.reg_no, r.event_name, r.from_date])).toEqual([["RA2311004010009", "Test process", "2027-01-05"]]);
+    expect(await q.listEntriesForFa(staff("fa.b@ece.demo"), "2027-02-01", "2027-02-28", "")).toEqual([]);
+  });
+
+  it("does not let an FA approve or reject", async () => {
+    const all = await entryIds("hod@ece.demo", odId);
+    expect(await q.applyAction(staff("fa.a@ece.demo"), odId, all, "APPROVE", "")).toEqual({ changed: 0, skipped: 3 });
+    expect((await statusFor("RA2311004010004", odId)).status).toBe("PENDING");
+  });
+
+  it("lets whichever approver is free decide, and records who did", async () => {
+    const [first] = await entryIds("hod@ece.demo", odId);
+    expect(await q.applyAction(staff("aa@ece.demo"), odId, [first], "APPROVE", "")).toEqual({ changed: 1, skipped: 0 });
+    const done = await statusFor("RA2311004010004", odId);
+    expect(done).toMatchObject({ status: "APPROVED", decided_role: "AA", decided_name: "Dr. Rohan Das" });
+    expect(done.decided_at).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+  });
+
+  it("skips students someone else already decided", async () => {
+    const all = await entryIds("hod@ece.demo", odId);
+    expect(await q.applyAction(staff("pc@ece.demo"), odId, all.slice(0, 2), "APPROVE", "")).toEqual({ changed: 1, skipped: 1 });
+    expect((await statusFor("RA2311004010004", odId)).decided_role).toBe("AA");
+    expect((await statusFor("RA2311004010005", odId)).decided_role).toBe("PC");
   });
 
   it("shows the student the rejection reason", async () => {
     const [entry] = await entryIds("fa.b@ece.demo", odId);
-    await q.applyAction(staff("fa.b@ece.demo"), odId, [entry], "REJECT", "Not on the volunteer list");
+    await q.applyAction(staff("hod@ece.demo"), odId, [entry], "REJECT", "Not on the volunteer list");
     const mine = await statusFor("RA2311004010009", odId);
-    expect(mine.status).toBe("REJECTED");
-    expect(mine.remarks).toBe("Not on the volunteer list");
+    expect(mine).toMatchObject({ status: "REJECTED", remarks: "Not on the volunteer list", decided_role: "HOD" });
   });
 
   it("flags a clashing OD for the same student, but ignores rejected ones", async () => {
@@ -89,15 +104,10 @@ describe("department OD for several students", () => {
     expect(await q.findClashes("RA2311004010009", range)).toHaveLength(0);
   });
 
-  it("gives view-only roles no way to change status", async () => {
-    const all = await entryIds("hod@ece.demo", odId);
-    expect((await q.applyAction(staff("aa@ece.demo"), odId, all, "APPROVE", "")).changed).toBe(0);
-    expect((await q.applyAction(staff("pc@ece.demo"), odId, all, "REJECT", "x")).changed).toBe(0);
-  });
-
-  it("exports only approved ODs", async () => {
+  it("exports only approved ODs, with who approved them", async () => {
     const rows = await q.approvedForExport(staff("hod@ece.demo"), "2027-01-01", "2027-01-31");
     expect(rows.map((r) => r.reg_no).sort()).toEqual(["RA2311004010004", "RA2311004010005"]);
+    expect(rows.every((r) => typeof r.approved_by === "string")).toBe(true);
   });
 
   it("stores and returns proof files byte for byte", async () => {

@@ -1,27 +1,23 @@
 import { Card, Notice, StatusBadge, buttonClass, formatDate, formatRange, inputClass } from "@/components/ui";
-import { getStudent, listOdsForStudent } from "@/lib/queries";
-import { isValidRegNo, normalizeRegNo, type EntryStatus } from "@/lib/rules";
+import { getStudent, listOdsForStudent, type StudentOd } from "@/lib/queries";
+import { ROLE_LABELS, isValidRegNo, normalizeRegNo } from "@/lib/rules";
 
 export const dynamic = "force-dynamic";
 
-function Steps({ status, faAt, hodAt }: { status: EntryStatus; faAt: string | null; hodAt: string | null }) {
-  const rejected = status === "REJECTED";
-  const steps = [
-    { label: "Submitted", done: true, date: null as string | null },
-    { label: "FA verified", done: status === "FA_VERIFIED" || status === "APPROVED", date: faAt },
-    { label: "HOD approved", done: status === "APPROVED", date: hodAt },
-  ];
+function Steps({ od }: { od: StudentOd }) {
+  const decided = od.status !== "PENDING";
+  const who = od.decided_name ? `${od.decided_name}${od.decided_role ? ` (${ROLE_LABELS[od.decided_role]})` : ""}` : "";
   return (
     <ol className="mt-4 flex flex-wrap items-center gap-2 text-xs">
-      {steps.map((s, i) => (
-        <li key={s.label} className="flex items-center gap-2">
-          <span className={`rounded-full px-2.5 py-1 ${s.done ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-500"}`}>
-            {s.done ? "✓ " : ""}{s.label}{s.done && s.date ? ` · ${formatDate(s.date)}` : ""}
-          </span>
-          {i < steps.length - 1 && <span className="text-slate-300">→</span>}
-        </li>
-      ))}
-      {rejected && <li className="rounded-full bg-rose-100 px-2.5 py-1 text-rose-800">✕ Rejected</li>}
+      <li className="rounded-full bg-emerald-100 px-2.5 py-1 text-emerald-800">✓ Submitted · {formatDate(od.created_at)}</li>
+      <li className="text-slate-300">→</li>
+      {!decided && <li className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-600">Waiting for an AA, Placement Coordinator or HOD</li>}
+      {od.status === "APPROVED" && (
+        <li className="rounded-full bg-emerald-100 px-2.5 py-1 text-emerald-800">✓ Approved{who && ` by ${who}`} · {formatDate(od.decided_at)}</li>
+      )}
+      {od.status === "REJECTED" && (
+        <li className="rounded-full bg-rose-100 px-2.5 py-1 text-rose-800">✕ Rejected{who && ` by ${who}`} · {formatDate(od.decided_at)}</li>
+      )}
     </ol>
   );
 }
@@ -67,7 +63,7 @@ export default async function TrackPage({ searchParams }: { searchParams: Promis
                 </div>
                 <StatusBadge status={od.status} />
               </div>
-              <Steps status={od.status} faAt={od.fa_at} hodAt={od.hod_at} />
+              <Steps od={od} />
               {od.remarks && (
                 <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">
                   <span className="font-medium">Remarks:</span> {od.remarks}

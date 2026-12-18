@@ -11,16 +11,20 @@
 
 - Researched common student problems at SRM KTR (Careers360, Quora, review sites, GitHub) to help choose a problem.
   Reddit could not be accessed by the tool.
-- Proposed the approval flow (FA verifies → HOD approves; AA and PC view-only) and the data model
+- Proposed the first approval flow (FA verifies → HOD approves) and the data model
   (one OD record, with a separate status row per student).
 
 ## What AI generated
 
 - The Next.js + TypeScript project: database schema, sample data, business rules,
   server actions, all pages, CSV export and proof viewer.
-- The unit and workflow tests (23 tests) and an automated browser run-through of the full flow.
+- The unit and workflow tests (35 tests) and an automated browser run-through of the full flow.
 - The move from SQLite to PostgreSQL (Supabase online, PGlite locally) after the first Vercel deploy
   crashed: SQLite needs a writable folder, which Vercel doesn't provide.
+- On my request, changed the approval flow: any AA, Placement Coordinator or HOD approves from one shared queue,
+  and the FA only sees a list of their students. Existing data is converted automatically.
+- On my request, added department list upload: the Reg. Nos. are read from an Excel, CSV, PDF or Word file and
+  each student gets their own request.
 - The README.
 
 ## What I changed or implemented

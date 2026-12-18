@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { canAct, isValidRegNo, parseRegNoList, rangesClash, validateDateRange, validateProof } from "@/lib/rules";
+import {
+  canAct, canUploadDeptOd, extractRegNos, isValidRegNo, listTypeOf, parseRegNoList, rangesClash, validateDateRange, validateProof,
+} from "@/lib/rules";
 
 describe("Reg. No. validation", () => {
   it("accepts the SRM format, ignoring case and spaces", () => {
@@ -19,24 +21,40 @@ describe("Reg. No. validation", () => {
 });
 
 describe("approval rules", () => {
-  it("lets an FA verify only their own students' pending ODs", () => {
-    expect(canAct("FA", "VERIFY", "PENDING", true)).toBe(true);
-    expect(canAct("FA", "VERIFY", "PENDING", false)).toBe(false);
-    expect(canAct("FA", "VERIFY", "FA_VERIFIED", true)).toBe(false);
-    expect(canAct("FA", "APPROVE", "PENDING", true)).toBe(false);
-  });
-  it("lets the HOD approve only after FA verification", () => {
-    expect(canAct("HOD", "APPROVE", "PENDING", false)).toBe(false);
-    expect(canAct("HOD", "APPROVE", "FA_VERIFIED", false)).toBe(true);
-    expect(canAct("HOD", "REJECT", "PENDING", false)).toBe(true);
-    expect(canAct("HOD", "REJECT", "APPROVED", false)).toBe(false);
-  });
-  it("gives AA and PC view-only access", () => {
-    for (const role of ["AA", "PC"] as const) {
-      for (const action of ["VERIFY", "APPROVE", "REJECT"] as const) {
-        expect(canAct(role, action, "PENDING", true)).toBe(false);
-      }
+  it("lets any AA, Placement Coordinator or HOD approve or reject a pending OD", () => {
+    for (const role of ["AA", "PC", "HOD"] as const) {
+      expect(canAct(role, "APPROVE", "PENDING")).toBe(true);
+      expect(canAct(role, "REJECT", "PENDING")).toBe(true);
     }
+  });
+  it("closes an OD once someone has decided it", () => {
+    expect(canAct("HOD", "APPROVE", "APPROVED")).toBe(false);
+    expect(canAct("AA", "REJECT", "APPROVED")).toBe(false);
+    expect(canAct("PC", "APPROVE", "REJECTED")).toBe(false);
+  });
+  it("gives the FA view-only access", () => {
+    expect(canAct("FA", "APPROVE", "PENDING")).toBe(false);
+    expect(canAct("FA", "REJECT", "PENDING")).toBe(false);
+    expect(canUploadDeptOd("FA")).toBe(false);
+    expect(canUploadDeptOd("PC")).toBe(true);
+  });
+});
+
+describe("Reg. Nos. in an uploaded document", () => {
+  it("finds them anywhere in the text, once each, in order", () => {
+    const text = "S.No,Reg. No.\n1,RA2311004010001\nAlso: ra2311004010002 and RA2311004010001 again";
+    expect(extractRegNos(text)).toEqual(["RA2311004010001", "RA2311004010002"]);
+  });
+  it("accepts a space after RA, as typed in letters", () => {
+    expect(extractRegNos("Pooja (RA 2311004010009)")).toEqual(["RA2311004010009"]);
+  });
+  it("ignores numbers that are too long or glued to other text", () => {
+    expect(extractRegNos("RA23110040100012 XRA2311004010001 RA231100401")).toEqual([]);
+  });
+  it("knows the list file types by name", () => {
+    expect(listTypeOf("List.XLSX")).toBe("xlsx");
+    expect(listTypeOf("volunteers.pdf")).toBe("pdf");
+    expect(listTypeOf("photo.png")).toBeNull();
   });
 });
 

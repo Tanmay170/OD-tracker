@@ -10,7 +10,7 @@ export default async function ApplyPage() {
       <div>
         <h1 className="text-2xl font-bold">Apply for an OD</h1>
         <p className="mt-1 text-slate-600">
-          It goes to your Faculty Advisor first, then to the HOD. Your Reg. No. is how you track it.
+          An AA, the Placement Coordinator or the HOD approves it, and your Faculty Advisor can see it. Your Reg. No. is how you track it.
         </p>
       </div>
       <ApplyForm faList={faList} aaList={aaList} />
