@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import "./globals.css";
+import { IS_TEMPORARY_STORAGE } from "@/lib/db";
 
 export const metadata: Metadata = {
   title: "Department OD Tracker",
@@ -23,6 +24,11 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             </div>
           </nav>
         </header>
+        {IS_TEMPORARY_STORAGE && (
+          <p className="bg-amber-50 px-4 py-2 text-center text-sm text-amber-900">
+            Online demo: data resets from time to time. Staff password for all demo accounts: demo123.
+          </p>
+        )}
         <main className="mx-auto max-w-5xl px-4 py-8">{children}</main>
       </body>
     </html>

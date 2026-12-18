@@ -79,6 +79,16 @@ npm run reset     # delete the database and uploads; sample data reloads on next
 npm run build && npm start   # production build
 ```
 
+## Deploying on Vercel
+
+It works on Vercel with no extra setup. Vercel lets an app write only to `/tmp`, so there the database and
+proof files are kept in `/tmp/od-tracker`, and a banner tells visitors the demo data resets from time to time
+(whenever Vercel starts a fresh server). Set a `SESSION_SECRET` environment variable in the Vercel project
+settings so staff sessions are signed with your own secret.
+
+For data that is kept permanently, move the database to a hosted one (for example Supabase/PostgreSQL or Turso)
+and proof files to file storage.
+
 ## Technology choices
 
 - **Next.js 15 + TypeScript:** one codebase for pages and server logic; server actions keep form handling simple.

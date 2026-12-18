@@ -4,7 +4,12 @@ import path from "node:path";
 import { hashPassword } from "./password";
 
 // One SQLite file holds everything, so the app runs with no database server.
-export const DATA_DIR = process.env.DATA_DIR ?? path.join(process.cwd(), "data");
+// On Vercel the app folder is read-only and only /tmp can be written, so the
+// database lives there. /tmp is temporary: the demo data resets when Vercel
+// starts a fresh server.
+export const IS_TEMPORARY_STORAGE = !process.env.DATA_DIR && Boolean(process.env.VERCEL);
+export const DATA_DIR =
+  process.env.DATA_DIR ?? (IS_TEMPORARY_STORAGE ? "/tmp/od-tracker" : path.join(process.cwd(), "data"));
 export const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
 const SAMPLE_DIR = path.join(process.cwd(), "sample-data");
 export const DEMO_PASSWORD = "demo123";
