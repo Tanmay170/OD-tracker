@@ -162,6 +162,16 @@ CREATE TABLE IF NOT EXISTS proofs (
   data         bytea NOT NULL,
   created_at   text NOT NULL DEFAULT ${NOW}
 );
+
+-- Supabase publishes every table in the public schema through its web API, which anyone
+-- holding the project's publishable key can call. Row Level Security with no policies
+-- gives that API no access at all. The app's own server connection owns the tables,
+-- so it is not affected.
+ALTER TABLE staff       ENABLE ROW LEVEL SECURITY;
+ALTER TABLE students    ENABLE ROW LEVEL SECURITY;
+ALTER TABLE od_requests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE od_entries  ENABLE ROW LEVEL SECURITY;
+ALTER TABLE proofs      ENABLE ROW LEVEL SECURITY;
 `;
 
 /**
