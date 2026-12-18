@@ -11,16 +11,17 @@
     "reset": "node -e \"require('fs').rmSync('data',{recursive:true,force:true})\" && echo Data cleared. Demo data reloads on next start."
   },
   "dependencies": {
-    "better-sqlite3": "^13.2.0",
+    "@electric-sql/pglite": "^0.6.3",
     "next": "15.5.31",
+    "pg": "^8.23.1",
     "react": "19.1.0",
     "react-dom": "19.1.0"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
     "@tailwindcss/postcss": "^4",
-    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",

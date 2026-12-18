@@ -69,8 +69,8 @@ export async function submitStudentOd(_prev: FormState, f: FormData): Promise<Fo
   const aaId = Number(text(f, "aa_id"));
   if (!name || !branch || !section) return { error: "Fill in your name, branch and section." };
   if (!(year >= 1 && year <= 5)) return { error: "Choose your year." };
-  if (!listStaff("FA").some((s) => s.id === faId)) return { error: "Choose your Faculty Advisor." };
-  if (!listStaff("AA").some((s) => s.id === aaId)) return { error: "Choose your Academic Advisor." };
+  if (!(await listStaff("FA")).some((s) => s.id === faId)) return { error: "Choose your Faculty Advisor." };
+  if (!(await listStaff("AA")).some((s) => s.id === aaId)) return { error: "Choose your Academic Advisor." };
 
   const event = readEvent(f);
   if ("error" in event) return { error: event.error };
@@ -79,12 +79,12 @@ export async function submitStudentOd(_prev: FormState, f: FormData): Promise<Fo
   const proofError = validateProof(proof, true);
   if (proofError) return { error: proofError };
 
-  const clashes = findClashes(regNo, event.range);
+  const clashes = await findClashes(regNo, event.range);
   if (clashes.length) return { error: clashMessage(regNo, clashes) };
 
-  upsertStudent({ reg_no: regNo, name, branch, section, year, fa_id: faId, aa_id: aaId });
+  await upsertStudent({ reg_no: regNo, name, branch, section, year, fa_id: faId, aa_id: aaId });
   const proofFile = await saveProof(proof!);
-  createOd({ ...event, proofFile, source: "STUDENT", submittedBy: regNo, regNos: [regNo] });
+  await createOd({ ...event, proofFile, source: "STUDENT", submittedBy: regNo, regNos: [regNo] });
 
   revalidatePath("/staff");
   return { success: "Your OD request has been sent to your Faculty Advisor.", regNo };
@@ -94,14 +94,14 @@ export async function submitStudentOd(_prev: FormState, f: FormData): Promise<Fo
 export async function lookupStudent(regNo: string) {
   const r = normalizeRegNo(regNo);
   if (!isValidRegNo(r)) return null;
-  const s = getStudent(r);
+  const s = await getStudent(r);
   return s ? { name: s.name, branch: s.branch, section: s.section, year: s.year, fa_id: s.fa_id, aa_id: s.aa_id } : null;
 }
 
 // ---------- Staff ----------
 
 export async function login(_prev: FormState, f: FormData): Promise<FormState> {
-  const user = getStaffByEmail(text(f, "email"));
+  const user = await getStaffByEmail(text(f, "email"));
   if (!user || !verifyPassword(text(f, "password"), user.password_hash)) {
     return { error: "Email or password is incorrect." };
   }
@@ -124,11 +124,12 @@ export async function uploadDeptOd(_prev: FormState, f: FormData): Promise<FormS
   const { valid, invalid } = parseRegNoList(text(f, "reg_nos"));
   if (invalid.length) return { error: `These are not valid Reg. Nos.: ${invalid.join(", ")}` };
   if (valid.length === 0) return { error: "Add at least one Reg. No." };
-  const unknown = valid.filter((r) => !getStudent(r));
+  const known = await Promise.all(valid.map((r) => getStudent(r)));
+  const unknown = valid.filter((_, i) => !known[i]);
   if (unknown.length) return { error: `These students are not in the department roster: ${unknown.join(", ")}` };
 
   for (const regNo of valid) {
-    const clashes = findClashes(regNo, event.range);
+    const clashes = await findClashes(regNo, event.range);
     if (clashes.length) return { error: clashMessage(regNo, clashes) };
   }
 
@@ -137,7 +138,7 @@ export async function uploadDeptOd(_prev: FormState, f: FormData): Promise<FormS
   if (proofError) return { error: proofError };
   const proofFile = proof && proof.size > 0 ? await saveProof(proof) : null;
 
-  createOd({ ...event, proofFile, source: "DEPT", submittedBy: user.email, regNos: valid });
+  await createOd({ ...event, proofFile, source: "DEPT", submittedBy: user.email, regNos: valid });
   revalidatePath("/staff");
   return { success: `OD uploaded for ${valid.length} student${valid.length > 1 ? "s" : ""}. Each student can now track it with their Reg. No.` };
 }
@@ -154,7 +155,7 @@ export async function actOnEntries(f: FormData) {
   if (action === "REJECT" && !remarks) {
     redirect(`/staff/od/${odId}?msg=${encodeURIComponent("Add a reason when rejecting, so the student knows what to fix.")}`);
   }
-  if (entryIds.length) result = applyAction(user, odId, entryIds, action, remarks);
+  if (entryIds.length) result = await applyAction(user, odId, entryIds, action, remarks);
 
   revalidatePath("/staff");
   const msg = entryIds.length

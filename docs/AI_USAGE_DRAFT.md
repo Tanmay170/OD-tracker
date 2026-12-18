@@ -16,9 +16,11 @@
 
 ## What AI generated
 
-- The initial Next.js + TypeScript + SQLite project: database schema, sample data, business rules,
+- The Next.js + TypeScript project: database schema, sample data, business rules,
   server actions, all pages, CSV export and proof viewer.
 - The unit and workflow tests (19 tests) and an automated browser run-through of the full flow.
+- The move from SQLite to PostgreSQL (Supabase online, PGlite locally) after the first Vercel deploy
+  crashed: SQLite needs a writable folder, which Vercel doesn't provide.
 - The README.
 
 ## What I changed or implemented

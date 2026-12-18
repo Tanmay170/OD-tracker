@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["better-sqlite3"],
+  serverExternalPackages: ["@electric-sql/pglite", "pg"],
   // The sample data CSVs are read at runtime, so ship them with every server route.
   outputFileTracingIncludes: { "/**": ["./sample-data/**"] },
   // Proof files can be up to 2 MB; leave room for the other form fields.

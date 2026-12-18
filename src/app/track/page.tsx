@@ -29,8 +29,7 @@ function Steps({ status, faAt, hodAt }: { status: EntryStatus; faAt: string | nu
 export default async function TrackPage({ searchParams }: { searchParams: Promise<{ reg?: string }> }) {
   const reg = normalizeRegNo((await searchParams).reg ?? "");
   const valid = isValidRegNo(reg);
-  const student = valid ? getStudent(reg) : undefined;
-  const ods = valid ? listOdsForStudent(reg) : [];
+  const [student, ods] = valid ? await Promise.all([getStudent(reg), listOdsForStudent(reg)]) : [undefined, []];
 
   return (
     <div className="space-y-6">

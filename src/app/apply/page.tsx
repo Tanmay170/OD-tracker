@@ -3,7 +3,8 @@ import { ApplyForm } from "./ApplyForm";
 
 export const dynamic = "force-dynamic";
 
-export default function ApplyPage() {
+export default async function ApplyPage() {
+  const [faList, aaList] = await Promise.all([listStaff("FA"), listStaff("AA")]);
   return (
     <div className="space-y-6">
       <div>
@@ -12,7 +13,7 @@ export default function ApplyPage() {
           It goes to your Faculty Advisor first, then to the HOD. Your Reg. No. is how you track it.
         </p>
       </div>
-      <ApplyForm faList={listStaff("FA")} aaList={listStaff("AA")} />
+      <ApplyForm faList={faList} aaList={aaList} />
     </div>
   );
 }

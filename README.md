@@ -40,7 +40,7 @@ their own entry, which goes to **their own** FA, so one FA's delay never holds u
 
 ## Running it
 
-Requirements: Node.js 20 or newer.
+Requirements: Node.js 20 or newer. No database to install.
 
 ```bash
 npm install
@@ -50,8 +50,9 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. The database (`data/od-tracker.db`, SQLite) is created and filled with sample data
-on first start, from `sample-data/staff.csv` and `sample-data/students.csv`.
+Open http://localhost:3000. With no `DATABASE_URL` set, the app uses **PGlite**, a PostgreSQL database built into
+the app, saved in `data/`. Tables and sample data (from `sample-data/staff.csv` and `sample-data/students.csv`)
+are created on first start.
 
 **Demo staff accounts** (password `demo123` for all):
 
@@ -68,45 +69,57 @@ Sample students: `RA2311004010001` to `RA2311004010010` (Section A: 001–005, S
 Other commands:
 
 ```bash
-npm test          # unit + workflow tests (19 tests)
+npm test          # unit + workflow tests (23 tests) on the built-in database
 ```
 
 ```bash
-npm run reset     # delete the database and uploads; sample data reloads on next start
+TEST_DATABASE_URL=postgresql://user:pass@localhost:5432/empty_db npm test   # same tests on a PostgreSQL server
 ```
 
 ```bash
-npm run build && npm start   # production build
+npm run reset     # delete local data; sample data reloads on next start
 ```
 
-## Deploying on Vercel
+## Deploying: Vercel + Supabase
 
-It works on Vercel with no extra setup. Vercel lets an app write only to `/tmp`, so there the database and
-proof files are kept in `/tmp/od-tracker`, and a banner tells visitors the demo data resets from time to time
-(whenever Vercel starts a fresh server). Set a `SESSION_SECRET` environment variable in the Vercel project
-settings so staff sessions are signed with your own secret.
+The live version keeps its data in **Supabase** (hosted PostgreSQL), so nothing is lost between deploys.
+Proof files are stored in the same database, so no Supabase Storage setup is needed.
 
-For data that is kept permanently, move the database to a hosted one (for example Supabase/PostgreSQL or Turso)
-and proof files to file storage.
+1. In [Supabase](https://supabase.com), create a project (region: Mumbai is closest) and note the database password.
+2. In the project, click **Connect** and copy the **Transaction pooler** connection string (port `6543`).
+   Replace `[YOUR-PASSWORD]` with the database password.
+3. In Vercel: **Project → Settings → Environment Variables**, add:
+   - `DATABASE_URL` = the connection string from step 2
+   - `SESSION_SECRET` = any long random string (signs staff logins)
+4. Redeploy. On the first visit the app creates its tables and loads the sample data (once, even if several
+   servers start together).
+
+Optional: to have the app verify Supabase's SSL certificate, download it from **Database → Settings → SSL
+Configuration** and paste its contents into a `DATABASE_CA_CERT` variable. Without it the connection is still
+encrypted.
+
+Without `DATABASE_URL`, Vercel falls back to the built-in database in `/tmp`, which resets from time to time;
+a banner on the site says so.
 
 ## Technology choices
 
 - **Next.js 15 + TypeScript:** one codebase for pages and server logic; server actions keep form handling simple.
-- **SQLite (better-sqlite3):** a single file, no database server to install, so evaluators can run it at once.
-  The SQL is standard and would move to PostgreSQL/MySQL with few changes.
-- **Tailwind CSS** for styling. **Vitest** for tests.
+- **PostgreSQL:** Supabase online, PGlite (PostgreSQL in the app itself) locally, so evaluators run it with no
+  setup and the same SQL runs in both places.
+- **Tailwind CSS** for styling. **Vitest** for tests, run against both PGlite and a real PostgreSQL server.
 
 ## Project layout
 
 ```
 src/lib/rules.ts       Business rules (who can act when, date clashes, validation). No DB code; fully unit-tested.
-src/lib/db.ts          Schema and first-run sample data.
+src/lib/db.ts          Database connection (Supabase or built-in PGlite), schema, first-run sample data.
+src/lib/sql.ts         Small SQL builder: every value becomes a $n parameter, never SQL text.
 src/lib/queries.ts     All database reads/writes, including per-role visibility.
 src/lib/auth.ts        Staff sessions (signed cookie); passwords hashed with scrypt.
 src/app/actions.ts     Server actions: student apply, staff login, department upload, approve/reject.
 src/app/apply, track   Student pages.
 src/app/staff/...      Staff dashboard, OD detail, department upload, CSV export, proof viewer.
-tests/                 rules.test.ts (pure rules), workflow.test.ts (full flow on a temporary database).
+tests/                 rules.test.ts (pure rules), workflow.test.ts (full flow on a real database).
 ```
 
 ## Known limitations and next steps

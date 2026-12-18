@@ -17,7 +17,7 @@ export default async function OdDetail({
   searchParams: Promise<{ msg?: string }>;
 }) {
   const user = await requireStaff();
-  const data = getOdForStaff(user, Number((await params).id));
+  const data = await getOdForStaff(user, Number((await params).id));
   if (!data) notFound();
   const { od, entries } = data;
   const msg = (await searchParams).msg;

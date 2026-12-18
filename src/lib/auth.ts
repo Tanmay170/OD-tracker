@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { getDb } from "./db";
+import { getStaffById } from "./queries";
 import type { Role } from "./rules";
 
 // Staff sessions: a cookie holding "<staffId>.<signature>", signed with a server secret
@@ -43,10 +43,7 @@ export async function getCurrentStaff(): Promise<StaffUser | null> {
   const expected = Buffer.from(sign(value));
   const given = Buffer.from(signature);
   if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
-  const row = getDb()
-    .prepare("SELECT id, name, email, role FROM staff WHERE id = ?")
-    .get(Number(value)) as StaffUser | undefined;
-  return row ?? null;
+  return (await getStaffById(Number(value))) ?? null;
 }
 
 export async function requireStaff(): Promise<StaffUser> {

@@ -16,8 +16,8 @@ export default async function StaffDashboard({
   const canAct = user.role === "FA" || user.role === "HOD";
   const view = canAct && params.view !== "all" ? "mine" : "all";
   const q = params.q ?? "";
-  const ods = listOdsForStaff(user, view === "mine", q);
-  const waitingTotal = canAct ? listOdsForStaff(user, true, "").reduce((n, o) => n + o.waiting_on_me, 0) : 0;
+  const [ods, mine] = await Promise.all([listOdsForStaff(user, view === "mine", q), canAct ? listOdsForStaff(user, true, "") : []]);
+  const waitingTotal = mine.reduce((n, o) => n + o.waiting_on_me, 0);
   const today = new Date().toISOString().slice(0, 10);
   const monthStart = today.slice(0, 8) + "01";
 
